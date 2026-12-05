@@ -6,6 +6,7 @@ const fs   = require('fs');
 const path = require('path');
 const MDBReader = require('mdb-reader').default;
 const { marketingDb } = require('./marketing-db');
+const { sazetakIzvjestaja } = require('./uvoz-artikala');
 
 const ACCESS_DB_PATH = 'C:\\PoBr1\\Aren281\\Podatci\\aresE.mdb';
 const KOPIJA_PATH    = path.join(__dirname, 'temp', 'aresE_kopija');
@@ -34,7 +35,6 @@ async function sinkronizirajArtikle() {
   const tablica = reader.getTable(TABLICA);
   const redovi  = tablica.getData();
 
-  console.log(`[AresSync] Pročitano ${redovi.length} artikala iz kopije`);
 
   // 5. Upiši u SQLite (better-sqlite3 — sinkroni transakcija)
   // VAŽNO: ON CONFLICT DO UPDATE čuva naziv_custom i slika_path nepromijenjene!
@@ -50,20 +50,32 @@ async function sinkronizirajArtikle() {
     -- naziv_custom i slika_path se NIKAD ne diraju ovdje
   `);
 
+  const preskoceni = [];
+  const duplikati  = [];
+  const vidjeni    = new Map();
+  let prazni = 0;
+
   const upsertMany = marketingDb.transaction((artikli) => {
     for (const r of artikli) {
-      // Koristi BarCode (stupac O) ako postoji, inače Sifra (stupac N) kao fallback
       const barCode = r['BarCode'] ? String(r['BarCode']).trim() : null;
       const sifra   = r['Sifra']   ? String(r['Sifra']).trim()   : null;
       const barkod  = (barCode && barCode !== '0') ? barCode
                     : (sifra  && sifra  !== '0') ? sifra
                     : null;
+      const naziv = r['NazArtikla'] ? String(r['NazArtikla']).trim() : '';
+      const opis  = `${r['SiArtikla'] ?? ''} ${naziv}`.trim();
 
-      if (!barkod) continue; // preskoči artikle bez ikakvog barkoda
+      if (!barkod) {
+        if (naziv) preskoceni.push({ sifra: r['SiArtikla'], naziv, razlog: 'nema Šifre ni BarCodea' });
+        else prazni++;
+        continue;
+      }
+      if (vidjeni.has(barkod)) duplikati.push({ kod: barkod, prvi: vidjeni.get(barkod), drugi: opis });
+      else vidjeni.set(barkod, opis);
 
       insert.run({
-        barkod: barkod,
-        naziv:  r['NazArtikla'] ? String(r['NazArtikla']).trim() : '',
+        barkod,
+        naziv,
         cijena: parseFloat(r['MpCijArt']) || 0,
         pdv:    r['NazPdvArt'] ? String(r['NazPdvArt']).trim() : '',
       });
@@ -71,9 +83,26 @@ async function sinkronizirajArtikle() {
   });
 
   upsertMany(redovi);
-  console.log(`[AresSync] Sinkronizacija završena`);
 
-  return { success: true, count: redovi.length };
+  const izvjestaj = {
+    success:   true,
+    procitano: redovi.length,
+    upisano:   vidjeni.size,
+    count:     vidjeni.size,
+    ukupnoUBazi: marketingDb.prepare('SELECT COUNT(*) AS n FROM artikli_sync').get().n,
+    prazni,
+    preskoceni,
+    duplikati,
+  };
+
+  try {
+    fs.writeFileSync(path.join(tempDir, 'sync-izvjestaj.txt'), sazetakIzvjestaja(izvjestaj), 'utf8');
+  } catch (e) {
+    console.error('[AresSync] Izvještaj nije spremljen:', e.message);
+  }
+
+  console.log(`[AresSync] Pročitano ${izvjestaj.procitano}, upisano ${izvjestaj.upisano}, preskočeno ${preskoceni.length}, duplikata ${duplikati.length}`);
+  return izvjestaj;
 }
 
 module.exports = { sinkronizirajArtikle };

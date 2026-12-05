@@ -70,7 +70,7 @@ function handleBarcodeFound(barcode) {
     if(html5QrcodeScanner && html5QrcodeScanner.isScanning) html5QrcodeScanner.pause();
     currentBarcode = barcode;
     fetch(`/api/artikl/${barcode}`).then(res => res.json()).then(response => {
-        if (response.success) showQuantityForm(response.data.naziv, barcode);
+        if (response.success) { currentBarcode = response.data.barkod; showQuantityForm(response.data.naziv, response.data.barkod); }
         else showErrorModal();
     }).catch(() => { alert("Greška mreže!"); resetToScanner(); });
 }

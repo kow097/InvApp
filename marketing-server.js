@@ -44,6 +44,14 @@ router.get('/sync', async (req, res) => {
   }
 });
 
+// ── GET /marketing/sync-izvjestaj ────────────────────
+router.get('/sync-izvjestaj', (req, res) => {
+  const p = path.join(__dirname, 'temp', 'sync-izvjestaj.txt');
+  if (!fs.existsSync(p)) return res.status(404).send('Izvještaj još ne postoji. Pokreni sinkronizaciju.');
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.sendFile(p);
+});
+
 // ── GET /marketing/sync-status ───────────────────────
 // Datum zadnje sinkronizacije i broj artikala
 router.get('/sync-status', (req, res) => {
