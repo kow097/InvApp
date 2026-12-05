@@ -224,6 +224,28 @@ app.post('/api/shutdown', (req, res) => {
     setTimeout(() => { exec('taskkill /F /IM node.exe /IM ngrok.exe', () => process.exit(0)); }, 1000);
 });
 
+// ── SmartAd Marketing mod ───────────────────────────
+const { inicijalizacija } = require('./marketing-db');
+const marketingRouter     = require('./marketing-server');
+
+inicijalizacija(); // kreira tablice artikli_sync, marketing_kosara, marketing_export_log
+
+app.use('/marketing', marketingRouter);
+app.use('/slike-artikala', express.static(path.join(__dirname, 'slike-artikala')));
+
+// Automatska sinkronizacija pri pokretanju (greška ne zaustavlja aplikaciju)
+setTimeout(async () => {
+    const { sinkronizirajArtikle } = require('./ares-sync');
+    console.log('[Startup] Sinkronizacija artikala iz Access baze...');
+    try {
+        const r = await sinkronizirajArtikle();
+        console.log(`[Startup] Sinkronizirano ${r.count} artikala`);
+    } catch (err) {
+        console.error('[Startup] Sync greška (aplikacija nastavlja raditi):', err.message);
+    }
+}, 2000);
+// ────────────────────────────────────────────────────
+
 app.listen(PORT, '0.0.0.0', () => {
     console.log(`🚀 SERVER POKRENUT (HTTP)`);
 });

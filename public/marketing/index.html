@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="hr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>SmartAd — Marketing Skener</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <header>
+    <h1>📦 SmartAd</h1>
+    <div id="sync-status">Učitavanje...</div>
+    <button id="btn-sync">🔄 Sinkroniziraj</button>
+  </header>
+
+  <!-- SKENER -->
+  <section id="sekcija-skener">
+    <div id="video-wrap">
+      <video id="video" autoplay playsinline muted></video>
+      <div id="video-overlay"><span class="scan-line"></span></div>
+    </div>
+    <div id="manual-input">
+      <input type="text" id="barkod-input" placeholder="Upiši ili skeniraj barkod..." inputmode="numeric" autocomplete="off">
+      <button id="btn-trazi">🔍 Traži</button>
+    </div>
+  </section>
+
+  <!-- REZULTAT SKENIRANJA -->
+  <section id="sekcija-rezultat" hidden>
+    <div id="artikl-kartica">
+      <div id="artikl-slika-wrap">
+        <img id="artikl-slika" src="" alt="Slika artikla">
+        <div id="nema-slike-prompt" hidden>
+          <p>⚠️ Artikl nema sliku</p>
+          <label for="kamera-input" class="btn-foto">📷 Fotografiraj</label>
+          <input type="file" id="kamera-input" accept="image/*" capture="environment" hidden>
+        </div>
+      </div>
+      <div id="artikl-info">
+        <h2 id="artikl-naziv"></h2>
+        <p id="artikl-cijena" class="cijena"></p>
+        <p id="artikl-barkod" class="barkod-text"></p>
+      </div>
+    </div>
+    <div id="rezultat-akcije">
+      <button id="btn-dodaj" class="btn-primary">+ Dodaj u košaricu</button>
+      <button id="btn-odustani" class="btn-secondary">Odustani</button>
+    </div>
+  </section>
+
+  <!-- DIJALOG: zamjena postojeće slike -->
+  <div id="dijalog-overlay" hidden>
+    <div id="dijalog-zamjena">
+      <p>📷 Već postoji slika za ovaj artikl.<br>Želiš li je zamijeniti?</p>
+      <button id="btn-zamijeni-da" class="btn-primary">Da, zamijeni</button>
+      <button id="btn-zamijeni-ne" class="btn-secondary">Ne, zadrži staru</button>
+    </div>
+  </div>
+
+  <!-- KOŠARICA -->
+  <section id="sekcija-kosara">
+    <h2>🛒 Košarica (<span id="kosara-count">0</span>)</h2>
+    <ul id="kosara-lista"></ul>
+    <div id="kosara-akcije">
+      <button id="btn-export" class="btn-primary" disabled>📥 Izvezi ZIP</button>
+      <button id="btn-obrisi-kosaricu" class="btn-danger">🗑️ Očisti sve</button>
+    </div>
+  </section>
+
+  <!-- MODAL: Prikaz slike u punoj rezoluciji -->
+  <div id="slika-modal" hidden>
+    <div id="slika-modal-overlay">
+      <div id="slika-modal-content">
+        <div id="modal-header">
+          <h3 id="modal-naziv"></h3>
+          <button id="btn-zatvori-modal" class="btn-close">✕</button>
+        </div>
+        <div id="modal-slika-wrap">
+          <img id="modal-slika" src="" alt="Slika artikla">
+        </div>
+        <div id="modal-akcije">
+          <button id="btn-retake" class="btn-retake">📷 Ponovo fotografiraj</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ZXing barcode scanner library -->
+  <script src="https://unpkg.com/@zxing/library@0.19.1/umd/index.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

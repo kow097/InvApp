@@ -11,6 +11,27 @@ body {
 .card { background: white; padding: 30px; border-radius: 15px; width: 90%; max-width: 400px; text-align: center; }
 #pin-input { font-size: 3rem; letter-spacing: 15px; width: 150px; margin: 20px auto; text-align: center; display: block; border: 2px solid #ddd; border-radius: 8px; }
 .error-text { color: red; font-weight: bold; }
+.marketing-btn {
+    width: 100%;
+    padding: 15px;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    font-weight: bold;
+    font-size: 1rem;
+    cursor: pointer;
+    text-transform: uppercase;
+    transition: transform 0.2s, box-shadow 0.2s;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+}
+.marketing-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 12px rgba(0,0,0,0.15);
+}
+.marketing-btn:active {
+    transform: translateY(0);
+}
 
 /* Main */
 .container { max-width: 600px; margin: 10px auto; background: white; padding: 15px; border-radius: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }

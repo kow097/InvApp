@@ -1,3 +1,7 @@
+# SmartAd — privremeni i medijski folderi
+temp/
+slike-artikala/
+
 # Logs
 logs
 *.log
