@@ -60,9 +60,21 @@ async function sinkroniziraj() {
   btn.disabled = true;
   try {
     const d = await fetch('/marketing/sync').then(r => r.json());
-    d.success
-      ? alert(`✅ Sinkronizirano ${d.count} artikala`)
-      : alert(`❌ ${d.error}`);
+    if (d.success) {
+      const poruka =
+        `✅ Upisano ${d.upisano} artikala (pročitano ${d.procitano} redaka)\n` +
+        `Prazni redovi: ${d.prazni}\n` +
+        `Preskočeni artikli: ${d.preskoceni.length}\n` +
+        `Kodovi koji se ponavljaju: ${d.duplikati.length}`;
+      if ((d.preskoceni.length || d.duplikati.length) &&
+          confirm(poruka + '\n\nOtvoriti detaljan popis?')) {
+        window.open('/marketing/sync-izvjestaj', '_blank');
+      } else if (!d.preskoceni.length && !d.duplikati.length) {
+        alert(poruka);
+      }
+    } else {
+      alert(`❌ ${d.error}`);
+    }
     await ucitajSyncStatus();
   } catch (err) {
     alert(`❌ Greška: ${err.message}`);

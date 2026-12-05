@@ -5,6 +5,7 @@ const path = require('path');
 const xlsx = require('xlsx');
 const { exec } = require('child_process');
 const fs = require('fs');
+const { uveziExcel, procitajExcel, kod, cijenaIz } = require('./uvoz-artikala');
 
 const app = express();
 const PORT = 3000;
@@ -50,9 +51,9 @@ app.delete('/api/users/:id', (req, res) => {
 app.get('/api/search', (req, res) => {
     const q = req.query.q;
     if (!q || q.length < 2) return res.json({ data: [] });
-    const sql = `SELECT * FROM artikli WHERE naziv LIKE ? OR barkod LIKE ? LIMIT 20`;
+    const sql = `SELECT * FROM artikli WHERE naziv LIKE ? OR barkod LIKE ? OR barkod2 LIKE ? LIMIT 20`;
     const param = `%${q}%`;
-    db.all(sql, [param, param], (err, rows) => {
+    db.all(sql, [param, param, param], (err, rows) => {
         if (err) return res.status(500).json({ error: err.message });
         res.json({ data: rows });
     });
@@ -60,7 +61,7 @@ app.get('/api/search', (req, res) => {
 
 app.get('/api/artikl/:barkod', (req, res) => {
     const barkod = req.params.barkod;
-    db.get("SELECT * FROM artikli WHERE barkod = ?", [barkod], (err, row) => {
+    db.get("SELECT * FROM artikli WHERE barkod = ? OR barkod2 = ? ORDER BY barkod = ? DESC", [barkod, barkod, barkod], (err, row) => {
         if (err) return res.status(500).json({ error: err.message });
         if (row) res.json({ success: true, data: row });
         else res.json({ success: false, message: "Nije pronađen" });
@@ -79,7 +80,7 @@ app.post('/api/skeniraj', (req, res) => {
 
 app.get('/api/skenovi', (req, res) => {
     const korisnik = req.query.korisnik;
-    const sql = `SELECT s.id, s.barkod, s.naziv, s.kolicina, a.cijena FROM skenovi s LEFT JOIN artikli a ON s.barkod = a.barkod WHERE s.korisnik = ? ORDER BY s.id DESC`;
+    const sql = `SELECT s.id, s.barkod, s.naziv, s.kolicina, COALESCE((SELECT cijena FROM artikli a WHERE a.barkod = s.barkod LIMIT 1), (SELECT cijena FROM artikli a WHERE a.barkod2 = s.barkod LIMIT 1)) AS cijena FROM skenovi s WHERE s.korisnik = ? ORDER BY s.id DESC`;
     db.all(sql, [korisnik], (err, rows) => {
         if (err) return res.status(500).json({ error: err.message });
         res.json({ data: rows });
@@ -101,55 +102,16 @@ app.delete('/api/skeniraj/:id', (req, res) => {
     });
 });
 
-// --- 4. NOVO: LOKALNO UČITAVANJE BAZE ---
-app.post('/api/load-local-db', (req, res) => {
+// --- 4. LOKALNO UČITAVANJE BAZE ---
+app.post('/api/load-local-db', async (req, res) => {
     const INPUT_FILE = 'baza.xlsx';
-    
-    // Provjeri postoji li datoteka u mapi
     if (!fs.existsSync(INPUT_FILE)) {
         return res.status(404).json({ error: "Ne mogu pronaći 'baza.xlsx' u mapi aplikacije!" });
     }
-
-    console.log("📂 Pronađena baza.xlsx. Započinjem uvoz...");
-
     try {
-        const workbook = xlsx.readFile(INPUT_FILE);
-        const sheetName = workbook.SheetNames[0];
-        const worksheet = workbook.Sheets[sheetName];
-        const data = xlsx.utils.sheet_to_json(worksheet, { header: "A", defval: "" });
-        const rows = data.slice(1); // Preskačemo header
-
-        db.serialize(() => {
-            db.run("BEGIN TRANSACTION");
-            db.run("DELETE FROM artikli"); // Brišemo staro
-
-            const stmt = db.prepare("INSERT INTO artikli (sifra, naziv, cijena, barkod) VALUES (?, ?, ?, ?)");
-            let count = 0;
-
-            rows.forEach(row => {
-                // TVOJE MAPIRANJE: A(ID), B(Naziv), F(Cijena), N(Barkod)
-                const sifra = row['A'] ? String(row['A']).trim() : null;
-                const naziv = row['B'] ? String(row['B']).trim() : "Nepoznat naziv";
-                
-                let rawCijena = row['F'] ? String(row['F']) : "0";
-                rawCijena = rawCijena.replace(/kn/gi, "").replace(/\s/g, "").replace(",", ".").trim();
-                const cijena = parseFloat(rawCijena) || 0;
-
-                const barkod = row['N'] ? String(row['N']).trim() : null;
-
-                if (barkod) {
-                    stmt.run(sifra, naziv, cijena, barkod);
-                    count++;
-                }
-            });
-
-            stmt.finalize();
-            db.run("COMMIT", () => {
-                console.log(`✅ Baza učitana: ${count} artikala.`);
-                res.json({ success: true, count: count });
-            });
-        });
-
+        const r = await uveziExcel(db, INPUT_FILE);
+        console.log(`✅ Baza učitana: ${r.upisano} artikala (preskočeno ${r.preskoceni.length}, duplikata ${r.duplikati.length}).`);
+        res.json(r);
     } catch (err) {
         console.error("❌ Greška kod uvoza:", err);
         res.status(500).json({ error: "Greška pri čitanju Excel datoteke. Provjeri je li ispravna." });
@@ -161,46 +123,39 @@ app.get('/api/export', (req, res) => {
     const INPUT_FILE = 'baza.xlsx';
     if (!fs.existsSync(INPUT_FILE)) return res.status(500).send("Greška: Nema datoteke baza.xlsx!");
 
-    const sqlSumarno = `SELECT barkod, SUM(kolicina) as ukupno FROM skenovi GROUP BY barkod`;
-    db.all(sqlSumarno, [], (err, scannedRows) => {
+    db.all(`SELECT barkod, SUM(kolicina) as ukupno FROM skenovi GROUP BY barkod`, [], (err, scannedRows) => {
         if (err) return res.status(500).send("Greška baze");
-        
-        const skeniranoMap = {};
-        scannedRows.forEach(row => skeniranoMap[row.barkod] = row.ukupno);
+
+        const skenirano = {};
+        scannedRows.forEach(row => skenirano[row.barkod] = row.ukupno);
 
         try {
-            const workbook = xlsx.readFile(INPUT_FILE);
-            const sheetName = workbook.SheetNames[0];
-            const worksheet = workbook.Sheets[sheetName];
-            const data = xlsx.utils.sheet_to_json(worksheet, { header: "A", defval: "" });
+            const { ws, redovi, st } = procitajExcel(INPUT_FILE);
+            const zadnji = xlsx.utils.decode_range(ws['!ref']).e.c;
+            const stKol = zadnji + 1;
+            const stIznos = zadnji + 2;
+            const glavni = new Set(redovi.slice(1).map(r => kod(r[st.barkod])).filter(Boolean));
 
-            if (data.length > 0) {
-                data[0]['Y'] = "Inventura_Kolicina";
-                data[0]['Z'] = "Inventura_Iznos";
-            }
+            redovi.forEach((r, i) => {
+                while (r.length <= zadnji) r.push('');
+                if (i === 0) {
+                    r[stKol] = "Inventura_Kolicina";
+                    r[stIznos] = "Inventura_Iznos";
+                    return;
+                }
+                const cijena = cijenaIz(r[st.cijena]);
+                r[st.cijena] = cijena;
+                const n = kod(r[st.barkod]);
+                const o = kod(r[st.barkod2]);
+                const kolicina = (n ? skenirano[n] || 0 : 0) + (o && o !== n && !glavni.has(o) ? skenirano[o] || 0 : 0);
+                r[stKol] = kolicina;
+                r[stIznos] = Math.round(cijena * kolicina * 100) / 100;
+            });
 
-            for (let i = 1; i < data.length; i++) {
-                const row = data[i];
-                let rawCijena = row['F'] ? String(row['F']) : "0";
-                let cleanCijenaStr = rawCijena.replace(/kn/gi, "").replace(/\s/g, "").replace(",", ".");
-                let cijena = parseFloat(cleanCijenaStr) || 0;
-                row['F'] = cijena;
-
-                const barkod = row['N'] ? String(row['N']).trim() : null;
-                const kolicina = (barkod && skeniranoMap[barkod]) ? skeniranoMap[barkod] : 0;
-                
-                row['Y'] = kolicina;
-                row['Z'] = cijena * kolicina;
-            }
-
-            const headers = [];
-            for (let charCode = 65; charCode <= 90; charCode++) headers.push(String.fromCharCode(charCode));
-
-            const newSheet = xlsx.utils.json_to_sheet(data, { header: headers, skipHeader: true });
             const newWorkbook = xlsx.utils.book_new();
-            xlsx.utils.book_append_sheet(newWorkbook, newSheet, "Stanje");
+            xlsx.utils.book_append_sheet(newWorkbook, xlsx.utils.aoa_to_sheet(redovi), "Stanje");
             const buffer = xlsx.write(newWorkbook, { type: 'buffer', bookType: 'xlsx' });
-            
+
             res.setHeader('Content-Disposition', `attachment; filename="Inventura_Final_${new Date().toISOString().slice(0,10)}.xlsx"`);
             res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
             res.send(buffer);
